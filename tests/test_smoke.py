@@ -209,5 +209,7 @@ def test_split_is_per_cell_type_and_seeded():
     assert np.array_equal(train, again[0]) and np.array_equal(valid, again[1])
     assert set(labels.iloc[valid]) == {"a", "b", "c"} and set(labels.iloc[train]) == {"a", "b", "c"}
     assert len(set(train) & set(valid)) == 0 and len(train) + len(valid) == len(labels)
-    capped, _ = gf_run.split_labels(labels, 0.2, 20)
+    capped, capped_valid = gf_run.split_labels(labels, 0.2, 20)
     assert len(capped) == 20 and set(labels.iloc[capped]) == {"a", "b", "c"}  # never drops a class
+    # The README says `maxTrainingCells` does not change which cells are validated (only validationFraction does).
+    assert np.array_equal(capped_valid, valid)

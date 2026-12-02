@@ -65,9 +65,9 @@ def main():
         # An input the customer can fix: the message alone (the built-in printed an internal marker and exited 2).
         raise SystemExit(str(exc)) from exc
 
-    # `validationFraction` and `maxTrainingCells` decide WHICH cells are validated (the split is seeded with a constant), so
-    # runs that differ in either report different validation sets. The cell ids make the fingerprints identify cells: a
-    # DataFrame's index is not part of the fingerprint.
+    # `validationFraction` decides WHICH cells are validated (the split is seeded with a constant), so runs that differ in it
+    # report different validation sets; `maxTrainingCells` only thins the training cells, after the validation cells are
+    # drawn. The cell ids make the fingerprints identify cells: a DataFrame's index is not part of the fingerprint.
     def rows(idx):
         return pd.DataFrame({"cell_id": data.obs.index.astype(str)[idx], "label": np.array(data.classes)[data.label_ids[idx]]})
 

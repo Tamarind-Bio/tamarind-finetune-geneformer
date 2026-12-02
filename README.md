@@ -27,11 +27,16 @@ Hyperparameters (also sweep axes):
 | `learningRate` | float, 1e-6 to 1e-3 | 5e-5 | learning rate (linear decay, 5% warmup) |
 | `batchSize` | int, 1 to 64 | 12 | cells per step (shrunk for a very small training set) |
 | `validationFraction` | float, 0.05 to 0.5 | 0.2 | share of each cell type held out for validation |
-| `maxTrainingCells` | int, 1,000 to 200,000 | 100,000 | training cells are sampled down to this, evenly across types |
+| `maxTrainingCells` | int, 1,000 to 200,000 | 100,000 | when more training cells remain after the validation split, they are sampled down to this, in proportion to each type's share (at least one cell of every type) |
 | `frozenShare` | float, 0 to 0.9 | 0.33 | share of the lowest layers kept frozen |
 
-**`validationFraction` and `maxTrainingCells` choose which cells are validated** (the split uses a fixed seed), so runs that
-differ in either are scored on different cells and their scores are not comparable. Do not use them as sweep axes.
+**`validationFraction` chooses which cells are validated** (the split uses a fixed seed), so runs that differ in it are
+scored on different cells and their scores are not comparable. Do not use it as a sweep axis. `maxTrainingCells` only thins
+the training cells: the validation cells are drawn first and do not change with it, so it can be swept.
+
+**The `maxTrainingCells` sample keeps the data's imbalance.** The cap keeps each type's share, so a 9,000 / 1,000 split capped
+at 5,000 trains on 4,500 / 500 cells, not on all 1,000 of the rarer type. The built-in tool does exactly this (its form
+text says "evenly across cell types", which its code does not do); this port keeps it.
 
 Inputs (not hyperparameters): `geneformerModel`, `countsFile`, `labelColumn`, `geneColumn`, `countsLayer`. Fixed as in the built-in tool:
 seed 42, weight decay 0.001, bf16 when the GPU has it, warmup 5%.
