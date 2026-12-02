@@ -10,8 +10,9 @@ A cell-type classifier on top of a pretrained Geneformer (a BERT-style model ove
 upstream's `Classifier.train_classifier`. Choose the base model: `V2-316M` (default, largest), `V2-104M`, `V2-104M_CLcancer`
 (further trained on tumour cells) or `V1-10M` (the original small model).
 
-**Input.** `countsFile`: human single-cell counts as an `.h5ad` file, a 10x `.h5` matrix or a zipped 10x folder (matrix,
-barcodes and features files); up to 5 GB and 200,000 cells. `labelColumn`: the column of the cell table (`obs`) that holds each
+**Input.** `countsFile`: human single-cell counts as an `.h5ad` file whose cell table holds the cell types; up to 5 GB and
+200,000 cells. (A 10x `.h5` matrix or a zipped 10x folder has no cell table, so training cannot use one; the predictor below
+still labels either.) `labelColumn`: the column of the cell table (`obs`) that holds each
 cell's type; cells without a value are left out, and every cell type needs at least 5 cells (at most 500 types).
 `geneColumn` (optional): the gene-table (`var`) column of Ensembl IDs or symbols, else the gene names are used.
 `countsLayer` (optional): the layer with raw counts, else `X`, then `layers["counts"]`, then `.raw`. At least 500 genes must map
@@ -23,7 +24,7 @@ Hyperparameters (also sweep axes):
 
 | Setting | Type | Default | Meaning |
 |---|---|---|---|
-| `epochs` | int, 1 to 20 | 3 | passes over the training cells; training cells x epochs must be at most 1,000,000 (about 20 h) |
+| `epochs` | int, 1 to 20 | 3 | passes over the training cells; training cells x epochs must be at most 1,000,000 (about 20 h), and training plus scoring the validation cells every epoch must fit 24 h at the measured rates (see Differences) |
 | `learningRate` | float, 1e-6 to 1e-3 | 5e-5 | learning rate (linear decay, 5% warmup) |
 | `batchSize` | int, 1 to 64 | 12 | cells per step (shrunk for a very small training set) |
 | `validationFraction` | float, 0.05 to 0.5 | 0.2 | share of each cell type held out for validation |
@@ -66,6 +67,16 @@ score), `embeddings.npy`, `cells.csv` and `summary.json`. These extra files are 
 
 * **Renamed input.** `model` is `geneformerModel` here: the platform reads a submit that sets `model` (or `modelId`,
   `baseModel`, `trainingJob`, `task`) as attaching a finetuned model, so a tool with a predictor cannot use those names.
+* **Training takes `.h5ad` only.** The built-in form also offered a 10x `.h5` and a zipped 10x folder, but those load with a
+  cell table of barcodes only, so a training run on one always stopped at "label column ... is not in obs" after the upload.
+  The form here takes `.h5ad` and the run refuses anything else up front, with a message saying why. The predictor still
+  takes all three.
+* **A stricter run-length check.** The built-in refuses a run when training cells x epochs passes 1,000,000 (about 20 h at
+  its measured 14 cells/s for V2-316M); that check is kept as it was. It does not count the validation cells, which the
+  Trainer also scores every epoch (about 45 cells/s forward on the same GPU), so a run could pass it and still time out.
+  Here a run is also refused when `epochs x (training cells / 14 + validation cells / 45)` passes 24 h, with a message naming
+  the hours. The rates are V2-316M's, the slowest model, so for a smaller model the check can refuse a run that would have
+  finished in time.
 * **Best epoch by macro-F1 ships.** The built-in kept the epoch with the lowest validation loss (`load_best_model_at_end`);
   the platform registers the best checkpoint by the objective, which is `val/macro_f1` here. The two epochs can differ.
 * **The training job no longer scores every cell.** The built-in finished by labelling the whole file and writing

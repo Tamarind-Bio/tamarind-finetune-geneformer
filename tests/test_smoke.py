@@ -197,6 +197,61 @@ def test_training_inputs_are_checked_like_the_built_in(env):
         gf_run.check_labels(pd.Series(["a"] * 10 + ["b"] * 3), "cell_type")
 
 
+def _tiny_10x_files(folder: Path) -> dict:
+    """A 10x v3 feature-barcode .h5 and a zipped MTX folder of the same 4 genes x 3 cells, built in code."""
+    import zipfile
+
+    import h5py
+    import numpy as np
+    import scipy.io
+    import scipy.sparse as sp
+
+    genes = [b"ENSG00000000003", b"ENSG00000000005", b"ENSG00000000419", b"ENSG00000000457"]
+    barcodes = ["AAAC-1", "AAAG-1", "AAAT-1"]
+    counts = sp.csc_matrix(np.array([[1, 0, 2], [0, 3, 0], [4, 0, 5], [0, 6, 0]], dtype=np.int32))  # genes x cells, as 10x stores it
+    h5_path = folder / "tenx.h5"
+    with h5py.File(h5_path, "w") as fh:
+        group = fh.create_group("matrix")
+        group["barcodes"] = np.array([b.encode() for b in barcodes])
+        group["data"], group["indices"], group["indptr"] = counts.data, counts.indices, counts.indptr
+        group["shape"] = np.array(counts.shape)
+        features = group.create_group("features")
+        features["id"], features["name"] = np.array(genes), np.array(genes)
+        features["feature_type"] = np.array([b"Gene Expression"] * 4)
+        features["genome"] = np.array([b"GRCh38"] * 4)
+    zip_path = folder / "tenx.zip"
+    scipy.io.mmwrite(str(folder / "matrix.mtx"), counts)
+    (folder / "barcodes.tsv").write_text("\n".join(barcodes) + "\n")
+    (folder / "features.tsv").write_text("".join(f"{g.decode()}\t{g.decode()}\tGene Expression\n" for g in genes))
+    with zipfile.ZipFile(zip_path, "w") as zf:
+        for name in ("matrix.mtx", "barcodes.tsv", "features.tsv"):
+            zf.write(folder / name, name)
+    return {"10x_h5": h5_path, "mtx_zip": zip_path}
+
+
+def test_training_refuses_count_formats_that_cannot_hold_cell_types(env, monkeypatch):
+    """A 10x .h5 and a zipped MTX folder load with an obs of barcodes only, so a training run on one can never find its label
+    column. The form (config.json) and make_job(training=True) share one rule; the predictor still labels either format."""
+    import gf_io
+    import gf_run
+    import train
+
+    counts_h5ad = os.environ["countsFile"]
+    files = _tiny_10x_files(env)
+    for fmt, path in files.items():
+        loaded = gf_io.load(str(path))  # the premise: these readers give no cell metadata at all
+        assert loaded.n_obs == 3 and list(loaded.obs.columns) == [], fmt
+        with pytest.raises(gf_io.InputError, match="Training needs an .h5ad file"):
+            gf_run.make_job(str(path), label_column="cell_type", training=True)
+        assert gf_run.make_job(str(path), label_column=None)["input_format"] == fmt  # the predictor's call
+        monkeypatch.setenv("countsFile", str(path))
+        with pytest.raises(SystemExit, match="Training needs an .h5ad file"):  # train.py passes training=True
+            train.main()
+    counts_input = next(i for i in json.loads((ROOT / "config.json").read_text())["inputs"] if i["name"] == "countsFile")
+    assert {f".{e}" for e in counts_input["extension"]} <= set(gf_run.TRAIN_EXTENSIONS) == {".h5ad"}
+    assert gf_run.make_job(counts_h5ad, label_column="cell_type", training=True)["input_format"] == "h5ad"
+
+
 def test_split_is_per_cell_type_and_seeded():
     import numpy as np
     import pandas as pd
@@ -213,3 +268,44 @@ def test_split_is_per_cell_type_and_seeded():
     assert len(capped) == 20 and set(labels.iloc[capped]) == {"a", "b", "c"}  # never drops a class
     # The README says `maxTrainingCells` does not change which cells are validated (only validationFraction does).
     assert np.array_equal(capped_valid, valid)
+
+
+@pytest.mark.parametrize(
+    "train, valid, epochs, accepted",
+    [
+        (100_000, 20_000, 3, True),  # the defaults at a large file
+        (50_000, 12_500, 20, True),  # the built-in's cap exactly (1,000,000 cell-epochs), 0.2 validation: about 21 h
+        (50_001, 12_500, 20, False),  # one cell over the built-in's training cap
+        (1_000, 100, 20, True),  # a small run
+        (50_000, 100_000, 20, False),  # 1,000,000 cell-epochs passed the old check; 2,000,000 validation passes need ~12 h more
+        (100_000, 100_000, 10, False),  # training alone is ~20 h; scoring 100,000 cells x 10 epochs adds ~6 h
+        (100_000, 60_000, 10, True),  # ~19.8 h + ~3.7 h = 23.5 h
+    ],
+)
+def test_runtime_budget_counts_validation_passes(train, valid, epochs, accepted):
+    """The Trainer scores every validation cell each epoch (forward only), so the pre-check counts those passes as well as the
+    training cell-epochs; a run is refused only when the estimate passes the trainer's 24 h timeout (or, as in the built-in,
+    the training cell-epochs pass 1,000,000)."""
+    import gf_io
+    import gf_run
+
+    if accepted:
+        gf_run.check_runtime_budget(train, valid, epochs)
+        return
+    with pytest.raises(gf_io.InputError, match="hours"):
+        gf_run.check_runtime_budget(train, valid, epochs)
+
+
+def test_prepare_finetune_applies_the_runtime_budget(env, monkeypatch):
+    """The training path itself goes through check_runtime_budget: with the timeout shrunk below any real run, the tiny fixture
+    is refused before a model loads (and with the real constants it is accepted)."""
+    import gf_io
+    import gf_run
+
+    job = gf_run.make_job(os.environ["countsFile"], label_column="cell_type", training=True)
+    hp = {"epochs": 2, "learningRate": 5e-5, "batchSize": 8, "validationFraction": 0.2, "maxTrainingCells": 100000,
+          "frozenShare": 0.33}
+    assert gf_run.prepare_finetune(job, "V1-10M", hp).train_idx.size > 0
+    monkeypatch.setattr(gf_run, "TRAINER_TIMEOUT_HOURS", 1e-6)
+    with pytest.raises(gf_io.InputError, match="hours"):
+        gf_run.prepare_finetune(job, "V1-10M", hp)

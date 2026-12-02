@@ -55,7 +55,8 @@ def main():
     hp = dict(tm.hyperparameters())
     try:
         job = gf_run.make_job(
-            _input_path("countsFile"), _setting("geneColumn"), _setting("countsLayer"), _setting("labelColumn")
+            _input_path("countsFile"), _setting("geneColumn"), _setting("countsLayer"), _setting("labelColumn"),
+            training=True,
         )
         work = Path(os.environ.get("TMPDIR") or "/tmp") / "gf_work"
         shutil.rmtree(work, ignore_errors=True)

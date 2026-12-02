@@ -60,6 +60,13 @@ MIN_TRAIN_CELLS = 6
 # Training cells x epochs. Measured ~14 cells/s per epoch for V2-316M on an L40S, so this is ~20 h,
 # inside the trainer's 24 h T2 timeout.
 MAX_CELL_EPOCHS = 1_000_000
+# Not in the built-in (review round 2): upstream's Trainer also scores every validation cell once per epoch (evaluation_strategy
+# "epoch"), forward only, and the cap above does not count that. The rates are the ones measured for V2-316M on an L40S
+# (~14 cells/s training, above; ~45 cells/s forward, at MAX_CELLS). The trainer's evaluation batches are not length-sorted, so
+# the real forward rate is lower: the estimate is a floor, and only a run that cannot finish in time is refused.
+TRAIN_CELLS_PER_SECOND = 14
+EVAL_CELLS_PER_SECOND = 45
+TRAINER_TIMEOUT_HOURS = 24
 MAX_CLASSES = 500
 SEED = 42
 CLASSIFIER_META = "tamarind_classifier.json"
@@ -328,6 +335,29 @@ def frozen_layers(num_layers, share):
     return min(num_layers - 1, int(round(num_layers * float(share))))
 
 
+def estimated_hours(train_cells, valid_cells, epochs):
+    """Hours at the measured V2-316M rates: every epoch trains on the training cells and scores the validation cells."""
+    return epochs * (train_cells / TRAIN_CELLS_PER_SECOND + valid_cells / EVAL_CELLS_PER_SECOND) / 3600
+
+
+def check_runtime_budget(train_cells, valid_cells, epochs):
+    """Refuse, before any model loads, a run that cannot finish inside the trainer's timeout (run_finetune lines 431-435 for
+    the first check; the second one is new). 1. training cells x epochs, the built-in's own cap (~20 h of training).
+    2. Training plus the per-epoch validation passes, which that cap leaves out: refused only above the 24 h timeout."""
+    if train_cells * epochs > MAX_CELL_EPOCHS:
+        raise scio.InputError(
+            f"{train_cells:,} training cells x {epochs} epochs is more than {MAX_CELL_EPOCHS:,} "
+            "(about 20 hours of training); lower the epochs or the maximum training cells."
+        )
+    hours = estimated_hours(train_cells, valid_cells, epochs)
+    if hours > TRAINER_TIMEOUT_HOURS:
+        raise scio.InputError(
+            f"Training on {train_cells:,} cells and scoring {valid_cells:,} validation cells in each of {epochs} epochs "
+            f"would take about {hours:.0f} hours, more than the {TRAINER_TIMEOUT_HOURS}-hour limit; lower the epochs, "
+            "the maximum training cells or the validation share."
+        )
+
+
 def training_batch_size(requested, train_cells):
     """The requested batch size, shrunk for a small training set. Upstream's train_classifier sets
     logging_steps = round(cells / batch / 10), and Hugging Face refuses 0, so a set needs more
@@ -392,14 +422,26 @@ def read_classifier(model_dir):
 MAX_INPUT_BYTES_UPLOAD = 5 * 1024**3  # singlecell_inputs.SINGLECELL_MAX_INPUT_BYTES
 
 
-def make_job(counts_path, gene_column=None, counts_layer=None, label_column=None):
+# Formats that carry a cell table (obs) the cell types can be read from. A 10x .h5 matrix and a zipped MTX folder load with
+# an obs of barcodes only (gf_io.load), so a training run on one always stops at "label column ... is not in obs".
+TRAIN_EXTENSIONS = (".h5ad",)
+
+
+def make_job(counts_path, gene_column=None, counts_layer=None, label_column=None, training=False):
     """The job record singlecell_io reads (sc_input/job.json in the built-in tool), from the file input and the shared
-    column settings, with the checks singlecell_inputs.stage_singlecell_input made before the runner started."""
+    column settings, with the checks singlecell_inputs.stage_singlecell_input made before the runner started.
+    `training=True` (the training run; the predictor labels any format) also refuses the formats that cannot hold labels."""
     ext = os.path.splitext(str(counts_path).split("?", 1)[0])[1].lower()
     if ext not in scio.EXTENSION_FORMATS:
         raise scio.InputError(
             f"Unsupported file type {ext or '(none)'} for the count matrix. Upload an .h5ad file, "
             "a 10x .h5 matrix, or a zipped 10x MTX folder (.zip)."
+        )
+    if training and ext not in TRAIN_EXTENSIONS:
+        raise scio.InputError(
+            f"Training needs an .h5ad file: a {ext} count matrix has no cell table (obs), so there is no column of cell "
+            "types to learn from. Put the cell types in the obs of an .h5ad file and upload that. "
+            "(The trained model can still label a 10x .h5 or zipped MTX matrix.)"
         )
     if not os.path.exists(counts_path):
         raise scio.InputError("The count-matrix file could not be found; upload it again.")
@@ -464,11 +506,7 @@ def prepare_finetune(job, model_name, hp):
     class_index = {c: i for i, c in enumerate(classes)}
     label_ids = np.array([class_index.get(str(v), -1) if pd.notna(v) else -1 for v in labels.values])
     train_idx, valid_idx = split_labels(labels, hp["validationFraction"], hp["maxTrainingCells"])
-    if len(train_idx) * hp["epochs"] > MAX_CELL_EPOCHS:
-        raise scio.InputError(
-            f"{len(train_idx):,} training cells x {hp['epochs']} epochs is more than {MAX_CELL_EPOCHS:,} "
-            "(about 20 hours of training); lower the epochs or the maximum training cells."
-        )
+    check_runtime_budget(len(train_idx), len(valid_idx), hp["epochs"])
     print(f"Training on {len(train_idx):,} cells, validating on {len(valid_idx):,}; {len(classes)} cell types", flush=True)
 
     with open(os.path.join(spec["path"], "config.json")) as fh:

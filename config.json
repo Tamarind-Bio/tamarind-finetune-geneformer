@@ -8,10 +8,10 @@
     {
       "name": "countsFile",
       "type": "file",
-      "extension": ["h5ad", "h5", "zip"],
+      "extension": ["h5ad"],
       "required": true,
       "displayName": "Count Matrix",
-      "descr": "Single-cell RNA-seq counts from human cells: an .h5ad file, a 10x .h5 file, or a zipped 10x folder (matrix, barcodes and features files). Up to 5 GB and 200,000 cells."
+      "descr": "Single-cell RNA-seq counts from human cells as an .h5ad file whose cell table (obs) holds each cell's type. Up to 5 GB and 200,000 cells. (A 10x .h5 file or a zipped 10x folder has no cell table, so it cannot be used to train; the trained model can label one.)"
     },
     {
       "name": "labelColumn",
