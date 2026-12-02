@@ -60,7 +60,7 @@ def main():
         work = Path(os.environ.get("TMPDIR") or "/tmp") / "gf_work"
         shutil.rmtree(work, ignore_errors=True)
         work.mkdir(parents=True, exist_ok=True)
-        data = gf_run.prepare_finetune(job, _setting("model", gf_run.DEFAULT_MODEL), hp)
+        data = gf_run.prepare_finetune(job, _setting("geneformerModel", gf_run.DEFAULT_MODEL), hp)
     except gf_io.InputError as exc:
         # An input the customer can fix: the message alone (the built-in printed an internal marker and exited 2).
         raise SystemExit(str(exc)) from exc

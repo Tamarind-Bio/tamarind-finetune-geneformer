@@ -33,7 +33,7 @@ Hyperparameters (also sweep axes):
 **`validationFraction` and `maxTrainingCells` choose which cells are validated** (the split uses a fixed seed), so runs that
 differ in either are scored on different cells and their scores are not comparable. Do not use them as sweep axes.
 
-Inputs (not hyperparameters): `model`, `countsFile`, `labelColumn`, `geneColumn`, `countsLayer`. Fixed as in the built-in tool:
+Inputs (not hyperparameters): `geneformerModel`, `countsFile`, `labelColumn`, `geneColumn`, `countsLayer`. Fixed as in the built-in tool:
 seed 42, weight decay 0.001, bf16 when the GPU has it, warmup 5%.
 
 ## What it reports
@@ -59,6 +59,8 @@ score), `embeddings.npy`, `cells.csv` and `summary.json`. These extra files are 
 
 ## Differences from the built-in Tamarind tool
 
+* **Renamed input.** `model` is `geneformerModel` here: the platform reads a submit that sets `model` (or `modelId`,
+  `baseModel`, `trainingJob`, `task`) as attaching a finetuned model, so a tool with a predictor cannot use those names.
 * **Best epoch by macro-F1 ships.** The built-in kept the epoch with the lowest validation loss (`load_best_model_at_end`);
   the platform registers the best checkpoint by the objective, which is `val/macro_f1` here. The two epochs can differ.
 * **The training job no longer scores every cell.** The built-in finished by labelling the whole file and writing

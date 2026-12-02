@@ -21,7 +21,7 @@
       "descr": "Name of the column in the cell table (obs) that holds each cell's type. Cells with no value are left out of training. Every cell type needs at least 5 cells."
     },
     {
-      "name": "model",
+      "name": "geneformerModel",
       "type": "dropdown",
       "options": ["V2-316M", "V2-104M", "V2-104M_CLcancer", "V1-10M"],
       "default": "V2-316M",

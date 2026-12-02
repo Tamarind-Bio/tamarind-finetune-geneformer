@@ -96,7 +96,7 @@ def env(tmp_path, monkeypatch, gf_dir, counts_file):
     monkeypatch.setenv("TAMARIND_HYPERPARAMETERS", "")
     monkeypatch.setenv("TMPDIR", str(tmp_path))
     monkeypatch.setenv("GENEFORMER_WEIGHTS", str(gf_dir))
-    monkeypatch.setenv("model", "V1-10M")
+    monkeypatch.setenv("geneformerModel", "V1-10M")
     monkeypatch.setenv("countsFile", str(counts_file))
     monkeypatch.setenv("labelColumn", "cell_type")
     monkeypatch.setenv("epochs", "2")
@@ -107,6 +107,18 @@ def env(tmp_path, monkeypatch, gf_dir, counts_file):
     import gf_run
 
     monkeypatch.setattr(gf_run, "WEIGHTS_DIR", str(gf_dir))
+
+    # The only stub: the built-in tool trains with two DataLoader worker processes. On a sandboxed laptop torch's shared-memory
+    # manager does not answer and the Trainer hangs, so the smoke trains in-process. Everything else is the real arguments.
+    real_prepare = gf_run.prepare_finetune
+
+    def prepare_without_workers(job, model_name, hp):
+        data = real_prepare(job, model_name, hp)
+        assert data.training_args["dataloader_num_workers"] == 2
+        data.training_args["dataloader_num_workers"] = 0
+        return data
+
+    monkeypatch.setattr(gf_run, "prepare_finetune", prepare_without_workers)
     return tmp_path
 
 
