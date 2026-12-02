@@ -1,0 +1,44 @@
+{
+  "displayName": "Geneformer Cell Type Classifier (finetune)",
+  "description": "Finetune Geneformer (V2-316M, V2-104M, V2-104M_CLcancer or V1-10M) to classify cell types in your own human single-cell RNA-seq data. Live loss and F1 curves, best-epoch model, and a predictor that labels the cells of a new count matrix.",
+  "gpuType": "L40S",
+  "memory": "48Gi",
+  "cpu": 4,
+  "inputs": [
+    {
+      "name": "countsFile",
+      "type": "file",
+      "extension": ["h5ad", "h5", "zip"],
+      "required": true,
+      "displayName": "Count Matrix",
+      "descr": "Single-cell RNA-seq counts from human cells: an .h5ad file, a 10x .h5 file, or a zipped 10x folder (matrix, barcodes and features files). Up to 5 GB and 200,000 cells."
+    },
+    {
+      "name": "labelColumn",
+      "type": "text",
+      "required": true,
+      "displayName": "Cell Type Column",
+      "descr": "Name of the column in the cell table (obs) that holds each cell's type. Cells with no value are left out of training. Every cell type needs at least 5 cells."
+    },
+    {
+      "name": "model",
+      "type": "dropdown",
+      "options": ["V2-316M", "V2-104M", "V2-104M_CLcancer", "V1-10M"],
+      "default": "V2-316M",
+      "displayName": "Model",
+      "descr": "Which Geneformer to use. V2-316M is the largest and most accurate. V2-104M is faster. V2-104M_CLcancer was further trained on tumor cells. V1-10M is the original small model."
+    },
+    {
+      "name": "geneColumn",
+      "type": "text",
+      "displayName": "Gene ID Column",
+      "descr": "Name of the column in the gene table (var) that holds Ensembl IDs or gene symbols. Leave blank to use the gene names."
+    },
+    {
+      "name": "countsLayer",
+      "type": "text",
+      "displayName": "Counts Layer",
+      "descr": "Name of the layer that holds raw counts. Leave blank to look in X, then in a layer named counts, then in .raw."
+    }
+  ]
+}
