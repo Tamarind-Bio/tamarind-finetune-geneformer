@@ -1,0 +1,27 @@
+--- a/geneformer/classifier.py
++++ b/geneformer/classifier.py
+@@ -1186,6 +1186,7 @@
+         eval_data,
+         output_directory,
+         predict=False,
++        callbacks=None,
+     ):
+         """
+         Fine-tune model for cell state or gene classification.
+@@ -1208,6 +1209,8 @@
+             | Path to directory where fine-tuned model will be saved
+         predict : bool
+             | Whether or not to save eval predictions from trainer
++        callbacks : None, list
++            | (Optional) transformers TrainerCallback objects passed to the Trainer
+         """
+ 
+         ##### Validate and prepare data #####
+@@ -1290,6 +1293,7 @@
+             train_dataset=train_data,
+             eval_dataset=eval_data,
+             compute_metrics=cu.compute_metrics,
++            callbacks=callbacks,
+         )
+ 
+         # train the classifier

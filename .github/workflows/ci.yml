@@ -1,0 +1,27 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: lint
+        run: uvx ruff check --line-length 120 .
+      - name: validate the custom-tool folder (local, no auth)
+        run: uvx --from tamarind-cli==0.7.1 tamarind --json custom-tools validate .
+      - name: smoke test (CPU, no Docker, no GPU; the real Geneformer-V1-10M on a synthetic count matrix)
+        run: |
+          uv venv --python 3.11 .ci-venv
+          . .ci-venv/bin/activate
+          uv pip install --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu \
+            torch==2.5.1 transformers==4.46.0 datasets==3.1.0 accelerate==1.1.1 peft==0.13.2 \
+            "anndata>=0.10,<0.12" "scanpy>=1.10,<1.12" "numpy<2.2" "pandas<3" "scipy<1.15" "scikit-learn<1.7" \
+            pynndescent==0.6.0 pyarrow==18.1.0 hyperopt==0.3.0 loompy==3.0.8 matplotlib optuna==5.1.0 \
+            optuna-integration==5.1.0 pytz ray==2.60.1 seaborn statsmodels tdigest tensorboard tqdm pytest \
+            https://github.com/Tamarind-Bio/tamarind-cli/archive/23aa8b33d5e0af24c53518a4eb9739329696eecf.tar.gz
+          python -m pytest tests -q
