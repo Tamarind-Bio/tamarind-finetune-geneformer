@@ -66,6 +66,10 @@ def main():
         # An input the customer can fix: the message alone (the built-in printed an internal marker and exited 2).
         raise SystemExit(str(exc)) from exc
 
+    # The checkpoint this run finetuned, spelled as the public Hugging Face repository the image bakes it from does
+    # (docker/fetch_geneformer.py), not as the form labels it.
+    tm.base_model(f"ctheodoris/Geneformer/{data.spec['dir']}")
+
     # `validationFraction` decides WHICH cells are validated (the split is seeded with a constant), so runs that differ in it
     # report different validation sets; `maxTrainingCells` only thins the training cells, after the validation cells are
     # drawn. The cell ids make the fingerprints identify cells: a DataFrame's index is not part of the fingerprint.
