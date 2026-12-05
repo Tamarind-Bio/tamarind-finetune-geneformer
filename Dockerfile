@@ -24,7 +24,7 @@ RUN pip install \
       tensorboard==2.21.0 tqdm
 
 # The SDK from a pinned commit of the public repo: PyPI 0.7.1 lacks tm.log_dataset and @tm.splitter.
-RUN pip install https://github.com/Tamarind-Bio/tamarind-cli/archive/23aa8b33d5e0af24c53518a4eb9739329696eecf.tar.gz
+RUN pip install https://github.com/Tamarind-Bio/tamarind-cli/archive/c8aca7ebf7a488032334caa7f3eb719caeb75183.tar.gz
 
 # The upstream `geneformer` package, the gene dictionaries and the four checkpoints, all from the public Hugging Face repository
 # ctheodoris/Geneformer at revision 1f7fbae4e469a5f4f1af8c111a529cfe1b3829f5 (sha256-checked), outside /app. The classifier is
