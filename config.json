@@ -11,14 +11,16 @@
       "extension": ["h5ad"],
       "required": true,
       "displayName": "Count Matrix",
-      "descr": "Single-cell RNA-seq counts from human cells as an .h5ad file whose cell table (obs) holds each cell's type. Up to 5 GB and 200,000 cells. (A 10x .h5 file or a zipped 10x folder has no cell table, so it cannot be used to train; the trained model can label one.)"
+      "descr": "Single-cell RNA-seq counts from human cells as an .h5ad file whose cell table (obs) holds each cell's type. Up to 5 GB and 200,000 cells. (A 10x .h5 file or a zipped 10x folder has no cell table, so it cannot be used to train; the trained model can label one.)",
+      "example": "singlecell-pbmc-example.h5ad"
     },
     {
       "name": "labelColumn",
       "type": "text",
       "required": true,
       "displayName": "Cell Type Column",
-      "descr": "Name of the column in the cell table (obs) that holds each cell's type. Cells with no value are left out of training. Every cell type needs at least 5 cells."
+      "descr": "Name of the column in the cell table (obs) that holds each cell's type. Cells with no value are left out of training. Every cell type needs at least 5 cells.",
+      "example": "cell_type"
     },
     {
       "name": "geneformerModel",
@@ -32,7 +34,8 @@
       "name": "geneColumn",
       "type": "text",
       "displayName": "Gene ID Column",
-      "descr": "Name of the column in the gene table (var) that holds Ensembl IDs or gene symbols. Leave blank to use the gene names."
+      "descr": "Name of the column in the gene table (var) that holds Ensembl IDs or gene symbols. Leave blank to use the gene names.",
+      "example": "gene_ids"
     },
     {
       "name": "countsLayer",
